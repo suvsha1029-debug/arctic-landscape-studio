@@ -40,7 +40,10 @@ void reset(int scene){
     }
 }
 void brush(float x,float z,float radius,float strength,int mode){
-    for(int j=0;j<N;j++)for(int i=0;i<N;i++){
+    // Only visit the rectangle touched by the brush, including boundary cells.
+    auto index=[](float p){return int(clamp((p+WIDTH/2)*(N-1)/WIDTH,0,N-1));};
+    int left=index(x-radius),right=index(x+radius),top=index(z-radius),bottom=index(z+radius);
+    for(int j=top;j<=bottom;j++)for(int i=left;i<=right;i++){
         float dx=WIDTH*(float(i)/(N-1)-.5f)-x,dz=WIDTH*(float(j)/(N-1)-.5f)-z;
         float q=1-(dx*dx+dz*dz)/(radius*radius);
         if(q<=0)continue;

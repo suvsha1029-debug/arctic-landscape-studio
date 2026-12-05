@@ -6,9 +6,14 @@
 <aside aria-label="Landscape controls"><details open><summary>Landscape</summary>
 <label class="preset">Starting terrain<select id="preset"><option value="0">Mountain fjord</option><option value="1">Tundra plain</option><option value="2">Open water</option></select></label>
 <div id="tools" role="group" aria-label="Brush tools"></div>
-<label id="plant-row" hidden>Species<select id="species"><option>Fir</option><option>Birch</option><option>Oak</option><option>Beech</option></select></label>
+<label id="plant-row" hidden>Species<select id="species"><optgroup label="Conifers"><option>Fir</option><option>Pine</option><option>Spruce</option><option>Larch</option></optgroup><optgroup label="Broadleaf"><option>Birch</option><option>Oak</option><option>Beech</option></optgroup><optgroup label="Ground cover"><option>Grass</option></optgroup></select></label>
 <label>Brush size<input id="size" type="range" min="4" max="26" value="12"></label>
-</details><details open><summary>Atmosphere</summary>
+</details><details open><summary>Seasons &amp; foliage</summary>
+<label>Season<select id="season"><option>Spring</option><option selected>Summer</option><option>Autumn</option><option>Winter</option></select></label>
+<label>Foliage tint<select id="tint"><option>Natural</option><option>Deep green</option><option>Fresh green</option></select></label>
+<label>Leaf light<input id="leaf-light" type="range" min="65" max="150" value="100"></label>
+<button id="inspect" type="button">Inspect planting ↗</button>
+</details><details><summary>Atmosphere</summary>
 <label>Sunset<input id="sun" type="range" min="0" max="100" value="66"></label>
 <label>Cloud cover<input id="cloud" type="range" min="0" max="100" value="46"></label>
 <label>Fog<input id="fog" type="range" min="0" max="100" value="25"></label>
@@ -18,5 +23,5 @@
 <label>Opacity<input id="opacity" type="range" min="0" max="100" value="55"></label>
 </details></aside>
 <footer><span id="tip" role="status">Preparing terrain…</span><span>Wheel to zoom · Right drag to orbit</span></footer>
-<script type="module" src="./studio.js"></script></body></html>
+<script type="module" src="./studio.js?v=seasons1"></script></body></html>
 

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {skyVertex,skyFragment,waterVertex,waterFragment,noiseGLSL} from './shaders.js';
-import {woodland} from './trees.js';
+import {woodland} from './trees.js?v=seasons1';
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
 const num=id=>Number($(id).value);
@@ -35,16 +35,20 @@ async function start(){
     const geo=new T.PlaneGeometry(256,256,N-1,N-1);
     geo.rotateX(-Math.PI/2);
     const pos=geo.attributes.position,terrainMaterial=new T.MeshStandardMaterial({roughness:.98});
+    const snowLine={value:0},groundTint={value:new T.Color(1,1,1)};
     terrainMaterial.onBeforeCompile=shader=>{
+        shader.uniforms.snowLine=snowLine;
+        shader.uniforms.groundTint=groundTint;
         shader.vertexShader='varying vec3 terrainPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nterrainPoint=position;');
-        shader.fragmentShader='varying vec3 terrainPoint;\n'+noiseGLSL+shader.fragmentShader.replace('#include <color_fragment>',`
+        shader.fragmentShader='varying vec3 terrainPoint;uniform float snowLine;uniform vec3 groundTint;\n'+noiseGLSL+shader.fragmentShader.replace('#include <color_fragment>',`
             vec3 p=terrainPoint;
             vec3 face=normalize(cross(dFdx(p),dFdy(p)));
             float grit=fbm(p.xz*.59), bands=sin(p.y*2.2+p.x*.14+grit*3.);
             vec3 tundra=mix(vec3(.09,.15,.086),vec3(.31,.27,.14),fbm(p.xz*.16));
             vec3 rock=mix(vec3(.19,.21,.22),vec3(.33,.32,.28),.48*grit+.24*bands+.25);
             vec3 ground=mix(rock,tundra,smoothstep(.57,.87,abs(face.y))*smoothstep(-1.,2.,p.y));
-            float snow=smoothstep(16.,25.,p.y+(abs(face.y)-.75)*19.+grit*9.);
+            ground*=groundTint;
+            float snow=smoothstep(16.,25.,p.y+snowLine+(abs(face.y)-.75)*19.+grit*9.)*smoothstep(-.3,.7,p.y);
             diffuseColor.rgb=mix(ground*(.78+.35*grit),vec3(.77,.84,.86)*(.94+.08*grit),snow);
         `);
     };
@@ -61,7 +65,14 @@ async function start(){
         return (1-b)*((1-a)*heights[k]+a*heights[k+1])+b*((1-a)*heights[k+N]+a*heights[k+N+1]);
     }
     surface();
-    const forest=woodland(scene,heightAt);forest.seed(0);forest.draw();
+    const forest=woodland(scene,heightAt,renderer,camera,light,ambient);forest.seed(0);forest.draw();
+    function applySeason(){
+        const season=$('season').value;
+        forest.style(season,$('tint').value,num('leaf-light')/100);
+        snowLine.value={Spring:8,Summer:0,Autumn:3,Winter:24}[season];
+        groundTint.value.setHex({Spring:0xecffce,Summer:0xffffff,Autumn:0xffc58c,Winter:0xdbebef}[season]);
+    }
+    for(const id of ['season','tint','leaf-light'])$(id).oninput=applySeason;
     const reflection=new T.WebGLRenderTarget(1,1),under=new T.WebGLRenderTarget(1,1);
     const waterU=uni({reflectionMap:reflection.texture,underwater:under.texture,heightMap:heightTex,mirrorVP:new T.Matrix4(),
         sun,haze,clock:0,reflectivity:.76,bend:.55,opacity:.55,mist:.003});
@@ -92,6 +103,11 @@ async function start(){
         sun.set(-.38,.85-s*.81,-1).normalize();
         light.position.copy(sun).multiplyScalar(100);
         light.color.setRGB(1,.97-.3*s,.90-.43*s);light.intensity=2.2-s*.5;
+        if(s!==lastSun){
+            lastSun=s;
+            clearTimeout(portraitTimer);
+            portraitTimer=setTimeout(applySeason,140);
+        }
         haze.setRGB(.60+s*.13,.72-s*.18,.76-s*.24);
         scene.fog.color.copy(haze);scene.fog.density=.0008+.009*f;
         skyU.sunset.value=s;skyU.cover.value=num('cloud')/100;skyU.mist.value=f;
@@ -99,6 +115,7 @@ async function start(){
         waterU.bend.value=num('refract')/100;waterU.opacity.value=num('opacity')/100;
     }
     for(const id of ['sun','cloud','fog','reflect','refract','opacity'])$(id).oninput=weather;
+    let lastSun,portraitTimer;
     weather();
     function syncClouds(){
         skyU.puffs.value.forEach((v,i)=>v.fromArray(cloudStamps[i]||[0,0,1,0]));
@@ -117,7 +134,17 @@ async function start(){
     $('undo').onclick=()=>restore(previous,next);$('redo').onclick=()=>restore(next,previous);
     $('preset').onchange=()=>{remember();sceneId=num('preset');kernel.reset(sceneId);surface();
         forest.seed(sceneId);forest.draw();cloudStamps=[];syncClouds();};
-    $('home').onclick=()=>{yaw=.22;tilt=.15;distance=145;orbit();};
+    $('home').onclick=()=>{focus.set(0,13,-16);yaw=.22;tilt=.15;distance=145;orbit();};
+    $('inspect').onclick=()=>{
+        const planted=forest.get().filter(([x,z])=>heightAt(x,z)>.2);
+        const sample=planted.filter(p=>p[2]===$('species').value).at(-1) || planted.at(-1);
+        if(!sample){$('tip').textContent='Plant on exposed land to inspect it.';return;}
+        const [x,z,species,variation]=sample;
+        const frameHeight=species==='Grass'?1.1:(.74+variation*.79)*5.5;
+        focus.set(x,heightAt(x,z)+frameHeight*.5,z);
+        distance=Math.max(3.5,frameHeight*1.95);tilt=.15;orbit();
+        select('Orbit');$('tip').textContent=species+' · drag to look around';
+    };
     const ray=new T.Raycaster(),pointer=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),0);
     function location(e){
         pointer.set(e.clientX/canvas.clientWidth*2-1,1-e.clientY/canvas.clientHeight*2);ray.setFromCamera(pointer,camera);
@@ -187,7 +214,7 @@ async function start(){
     };
     canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
     canvas.onpointerleave=()=>{ring.visible=false;};
-    canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.001),32,226);orbit();},{passive:false});
+    canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.001),3,226);orbit();},{passive:false});
     function resize(){
         renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
         mirror.projectionMatrix.copy(camera.projectionMatrix);
@@ -201,6 +228,7 @@ async function start(){
     renderer.setAnimationLoop(now=>{
         clock+=Math.max(0,Math.min(.06,(now-lastTime)/1000));lastTime=now;
         skyU.clock.value=waterU.clock.value=clock;
+        forest.updateView();
         mirror.position.copy(camera.position);mirror.position.y*=-1;
         reflectedFocus.copy(focus);reflectedFocus.y*=-1;
         mirror.up.set(0,-1,0);mirror.lookAt(reflectedFocus);mirror.updateMatrixWorld();
