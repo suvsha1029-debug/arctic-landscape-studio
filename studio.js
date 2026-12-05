@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {skyVertex,skyFragment,waterVertex,waterFragment,noiseGLSL} from './shaders.js';
+import {skyVertex,skyFragment,waterVertex,waterFragment,noiseGLSL} from './shaders.js?v=render2';
+import {gridPicker} from './terrain-grid.js';
 import {woodland} from './trees.js?v=seasons1';
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
@@ -14,18 +15,19 @@ async function start(){
     const heights=new Float32Array(kernel.memory.buffer,kernel.field(),N*N);
     kernel.reset(0);
     const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+    let mapsDirty=true, autoScale=1;
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.3,1800),mirror=camera.clone();
     const focus=new T.Vector3(0,13,-16);
     let yaw=.22,tilt=.15,distance=145;
     function orbit(){
+        mapsDirty=true;
         camera.position.set(focus.x+distance*Math.sin(yaw)*Math.cos(tilt),focus.y+distance*Math.sin(tilt),
             focus.z+distance*Math.cos(yaw)*Math.cos(tilt));
         camera.lookAt(focus);camera.updateMatrixWorld();
     }
     const uni=(entries)=>Object.fromEntries(Object.entries(entries).map(([k,value])=>[k,{value}]));
     const haze=new T.Color(),sun=new T.Vector3();
-    const skyU=uni({sunset:0,cover:.46,mist:0,clock:0,sun,puffs:Array.from({length:24},()=>new T.Vector4())});
+    const skyU=uni({sunset:0,cover:.46,mist:0,clock:0,sun,puffCount:0,puffs:Array.from({length:24},()=>new T.Vector4())});
     const sky=new T.Mesh(new T.SphereGeometry(1180,36,18),new T.ShaderMaterial({
         side:T.BackSide,vertexShader:skyVertex,fragmentShader:skyFragment,uniforms:skyU,depthWrite:false
     }));
@@ -53,11 +55,26 @@ async function start(){
         `);
     };
     const terrain=new T.Mesh(geo,terrainMaterial);scene.add(terrain);
+    terrain.layers.enable(1);ambient.layers.enable(1);light.layers.enable(1);
+    geo.boundingSphere=new T.Sphere(new T.Vector3(0,25,0),195);
+    geo.boundingBox=new T.Box3(new T.Vector3(-128,-21,-128),new T.Vector3(128,71,128));
+    const pickTerrain=gridPicker(heights,N);
     const heightTex=new T.DataTexture(heights,N,N,T.RedFormat,T.FloatType);
-    function surface(){
-        for(let i=0;i<heights.length;i++)pos.setY(i,heights[i]);
-        pos.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();geo.computeBoundingBox();
-        heightTex.needsUpdate=true;
+    function surface(x0=0,z0=0,x1=N-1,z1=N-1){
+        const normals=geo.attributes.normal,step=256/(N-1);
+        for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
+            const k=j*N+i;
+            pos.setY(k,heights[k]);
+            const left=Math.max(0,i-1),right=Math.min(N-1,i+1);
+            const top=Math.max(0,j-1),bottom=Math.min(N-1,j+1);
+            const nx=(heights[j*N+left]-heights[j*N+right])/((right-left)*step);
+            const nz=(heights[top*N+i]-heights[bottom*N+i])/((bottom-top)*step);
+            const inv=1/Math.sqrt(1+nx*nx+nz*nz);
+            normals.setXYZ(k,nx*inv,inv,nz*inv);
+        }
+        const offset=3*(z0*N+x0),length=3*((z1-z0)*N+x1-x0+1);
+        for(const attr of [pos,normals]){attr.addUpdateRange(offset,length);attr.needsUpdate=true;}
+        heightTex.needsUpdate=true;mapsDirty=true;
     }
     function heightAt(x,z){
         const u=clamp((x+128)*(N-1)/256,0,N-1),v=clamp((z+128)*(N-1)/256,0,N-1);
@@ -67,6 +84,7 @@ async function start(){
     surface();
     const forest=woodland(scene,heightAt,renderer,camera,light,ambient);forest.seed(0);forest.draw();
     function applySeason(){
+        mapsDirty=true;
         const season=$('season').value;
         forest.style(season,$('tint').value,num('leaf-light')/100);
         snowLine.value={Spring:8,Summer:0,Autumn:3,Winter:24}[season];
@@ -99,6 +117,7 @@ async function start(){
     ring.frustumCulled=false;ring.renderOrder=10;scene.add(ring);
     select('Orbit');
     function weather(){
+        mapsDirty=true;
         const s=num('sun')/100,f=num('fog')/100;
         sun.set(-.38,.85-s*.81,-1).normalize();
         light.position.copy(sun).multiplyScalar(100);
@@ -118,6 +137,7 @@ async function start(){
     let lastSun,portraitTimer;
     weather();
     function syncClouds(){
+        mapsDirty=true;skyU.puffCount.value=cloudStamps.length;
         skyU.puffs.value.forEach((v,i)=>v.fromArray(cloudStamps[i]||[0,0,1,0]));
     }
     const previous=[],next=[];
@@ -152,8 +172,7 @@ async function start(){
             const d=ray.ray.direction;
             return d.y>.025?new T.Vector3(d.x*70/d.y,70,d.z*70/d.y):null;
         }
-        const hit=ray.intersectObject(terrain,false)[0];
-        const p=hit?.point ||ray.ray.intersectPlane(plane,new T.Vector3());
+        const p=pickTerrain(ray.ray) ||ray.ray.intersectPlane(plane,new T.Vector3());
         return p && Math.max(Math.abs(p.x),Math.abs(p.z))<128?p:null;
     }
     function hover(p){
@@ -183,7 +202,7 @@ async function start(){
                 if(Math.abs(p.x+r*Math.cos(a))<128 && Math.abs(p.z+r*Math.sin(a))<128)
                     forest.plant(p.x+r*Math.cos(a),p.z+r*Math.sin(a),$('species').value);
             }
-            forest.draw();
+            forest.draw();mapsDirty=true;
         }else{
             if(!drag.changed){remember();drag.changed=true;}
             const mode=['Raise','Lower','Level','Lake'].indexOf(tool),r=num('size');
@@ -192,7 +211,10 @@ async function start(){
                 const q=drag.last?drag.last.clone().lerp(p,i/count):p;
                 kernel.brush(q.x,q.z,r,tool==='Lake'?3:1.8,mode);
             }
-            surface();forest.draw();
+            const last=drag.last||p,grid=(v)=>(v+128)*(N-1)/256;
+            const lo=(a,b)=>clamp(Math.floor(grid(Math.min(a,b)-r))-1,0,N-1);
+            const hi=(a,b)=>clamp(Math.ceil(grid(Math.max(a,b)+r))+1,0,N-1);
+            surface(lo(p.x,last.x),lo(p.z,last.z),hi(p.x,last.x),hi(p.z,last.z));forest.draw();
         }
         drag.last=p.clone();hover(p);
     }
@@ -216,27 +238,53 @@ async function start(){
     canvas.onpointerleave=()=>{ring.visible=false;};
     canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.001),3,226);orbit();},{passive:false});
     function resize(){
+        const choice=$('quality').value;
+        const scale=choice==='performance' ? .68 : choice==='high' ? 1 : autoScale;
+        renderer.setPixelRatio(Math.min(devicePixelRatio,choice==='high'?1.7:1.25)*scale);
         renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
         mirror.projectionMatrix.copy(camera.projectionMatrix);
-        const scale=Math.min(1,1152/innerWidth);
-        for(const target of [reflection,under])target.setSize(Math.ceil(innerWidth*scale),Math.ceil(innerHeight*scale));
+        const width=Math.min(innerWidth*(choice==='high' ? .8 : .5)*scale,choice==='high'?960:640);
+        for(const target of [reflection,under])target.setSize(Math.max(1,Math.ceil(width)),Math.max(1,Math.ceil(width*innerHeight/innerWidth)));
         orbit();
     }
+    $('quality').onchange=resize;
     window.addEventListener('resize',resize);resize();
     const reflectedFocus=new T.Vector3();
-    let lastTime=performance.now();
+    let lastTime=performance.now(),lastMapTime=-Infinity,sampleTime=0,samples=0,fastWindows=0;
     renderer.setAnimationLoop(now=>{
-        clock+=Math.max(0,Math.min(.06,(now-lastTime)/1000));lastTime=now;
+        const elapsed=now-lastTime;lastTime=now;
+        if(document.hidden)return;
+        clock+=Math.max(0,Math.min(.1,elapsed/1000));
+        if(elapsed>0 && elapsed<2000){
+            sampleTime+=elapsed;samples++;
+            if(sampleTime>=1800 && samples>=4){
+                const fps=1000*samples/sampleTime;
+                $('frame-rate').textContent=Math.round(fps)+' FPS';
+                fastWindows=fps>55?fastWindows+1:0;
+                if($('quality').value==='auto'){
+                    const next=fps<35?Math.max(.60,autoScale-.14):fastWindows>=4?Math.min(1,autoScale+.06):autoScale;
+                    if(next!==autoScale){autoScale=next;fastWindows=0;resize();}
+                }
+                sampleTime=0;samples=0;
+            }
+        }
         skyU.clock.value=waterU.clock.value=clock;
         forest.updateView();
-        mirror.position.copy(camera.position);mirror.position.y*=-1;
-        reflectedFocus.copy(focus);reflectedFocus.y*=-1;
-        mirror.up.set(0,-1,0);mirror.lookAt(reflectedFocus);mirror.updateMatrixWorld();
-        waterU.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
-        const cursor=ring.visible;ring.visible=false;water.visible=false;
-        sky.position.copy(mirror.position);renderer.setRenderTarget(reflection);renderer.render(scene,mirror);
-        sky.position.copy(camera.position);renderer.setRenderTarget(under);renderer.render(scene,camera);
-        ring.visible=cursor;water.visible=true;renderer.setRenderTarget(null);renderer.render(scene,camera);
+        if(mapsDirty || now-lastMapTime>350){
+            const refreshBed=mapsDirty;
+            mirror.position.copy(camera.position);mirror.position.y*=-1;
+            reflectedFocus.copy(focus);reflectedFocus.y*=-1;
+            mirror.up.set(0,-1,0);mirror.lookAt(reflectedFocus);mirror.updateMatrixWorld();
+            waterU.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+            const cursor=ring.visible;ring.visible=false;water.visible=false;
+            sky.position.copy(mirror.position);renderer.setRenderTarget(reflection);renderer.render(scene,mirror);
+            if(refreshBed){
+                camera.layers.set(1);renderer.setClearColor(haze);
+                renderer.setRenderTarget(under);renderer.render(scene,camera);camera.layers.set(0);
+            }
+            ring.visible=cursor;water.visible=true;mapsDirty=false;lastMapTime=now;
+        }
+        sky.position.copy(camera.position);renderer.setRenderTarget(null);renderer.render(scene,camera);
     });
     canvas.dataset.ready='true';
 }

@@ -8,6 +8,8 @@ Choose a terrain brush and drag on the landscape. Lake cuts below the shared wat
 
 ## Rendering and terrain
 
+Open **Display** to see the current frame rate. Auto lowers the drawing resolution during sustained low frame rates. Performance uses a smaller image from the start. High keeps more detail in the water reflections. The landscape and all editing tools work in each setting.
+
 The browser runs the C++ terrain engine through WebAssembly. It generates and edits a 193 × 193 height grid. Three.js renders the grid, instanced trees, sky and animated water. The water shader samples a planar reflection and a distorted view of the scene beneath the surface. Its tint depends on local water depth. Sunset changes the sun angle, directional lighting and sky colors. Fog fades distant terrain into the horizon. Clouds use a procedural sky layer and up to 24 blended brush stamps. The prototype uses a fixed water level and has no hydrology or atmospheric dynamics solver.
 
 ## Vegetation and seasons

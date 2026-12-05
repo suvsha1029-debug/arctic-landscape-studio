@@ -14,6 +14,7 @@ export const skyFragment=`
 uniform float sunset,cover,mist,clock;
 uniform vec3 sun;
 uniform vec4 puffs[24];
+uniform int puffCount;
 varying vec3 ray;
 `+noiseGLSL+`
 void main(){
@@ -30,6 +31,7 @@ void main(){
     float cloud=fbm(uv);
     float paint=0.;
     for(int i=0;i<24;i++){
+        if(i>=puffCount)break;
         vec2 delta=plane-(puffs[i].xy+drift);
         paint+=puffs[i].w*exp(-dot(delta,delta)/max(1.,puffs[i].z*puffs[i].z));
     }
