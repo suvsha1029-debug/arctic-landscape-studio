@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="./mark.svg"><title>Fjord · Arctic landscape studio</title><link rel="stylesheet" href="./studio.css"></head>
+<body><main id="viewport" aria-label="Interactive Arctic landscape"><canvas aria-label="Landscape drawing surface"></canvas></main>
+<header><div class="brand"><svg viewBox="0 0 44 38" aria-hidden="true"><path d="M2 32 17 5l7 12 5-8 13 23H2Zm10-9 5-9 5 9m4-2 3-5 5 9" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Fjord</b><i></i><span>Arctic landscape studio</span></div>
+<div class="history"><button id="undo" disabled title="Undo" aria-label="Undo">↶</button><button id="redo" disabled title="Redo" aria-label="Redo">↷</button><button id="home" title="Reset camera" aria-label="Reset camera">⌖</button></div></header>
+<aside aria-label="Landscape controls"><details open><summary>Landscape</summary>
+<label class="preset">Starting terrain<select id="preset"><option value="0">Mountain fjord</option><option value="1">Tundra plain</option><option value="2">Open water</option></select></label>
+<div id="tools" role="group" aria-label="Brush tools"></div>
+<label id="plant-row" hidden>Species<select id="species"><option>Fir</option><option>Birch</option><option>Oak</option><option>Beech</option></select></label>
+<label>Brush size<input id="size" type="range" min="4" max="26" value="12"></label>
+</details><details open><summary>Atmosphere</summary>
+<label>Sunset<input id="sun" type="range" min="0" max="100" value="66"></label>
+<label>Cloud cover<input id="cloud" type="range" min="0" max="100" value="46"></label>
+<label>Fog<input id="fog" type="range" min="0" max="100" value="25"></label>
+</details><details><summary>Water optics</summary>
+<label>Reflection<input id="reflect" type="range" min="0" max="100" value="76"></label>
+<label>Refraction<input id="refract" type="range" min="0" max="100" value="55"></label>
+<label>Opacity<input id="opacity" type="range" min="0" max="100" value="55"></label>
+</details></aside>
+<footer><span id="tip" role="status">Preparing terrain…</span><span>Wheel to zoom · Right drag to orbit</span></footer>
+<script type="module" src="./studio.js"></script></body></html>
+
